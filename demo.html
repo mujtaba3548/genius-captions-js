@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Genius Captions · Timing preview</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;background:#101316;color:#f8fafc;font:16px system-ui}
+main{width:min(92vw,680px);padding:30px 0}
+header,footer,section{display:flex;align-items:center;justify-content:space-between;gap:14px}
+h1{font-size:clamp(22px,5vw,34px);letter-spacing:-.05em}
+output{font:16px monospace;color:#cbd5df}
+#screen{display:grid;place-items:center;background:radial-gradient(ellipse at 60% 120%,#345464,#1b2633 70%);aspect-ratio:16/9;border-radius:20px;overflow:auto}
+#caption{font-size:clamp(26px,6vw,48px);font-weight:850;letter-spacing:-.035em;text-align:center;padding:12px;overflow-wrap:anywhere;max-width:100%}
+.active{color:#d4fc72}
+section,footer{margin-top:20px}
+button,label,a{cursor:pointer;border:none;border-radius:10px;padding:12px 16px;background:#282f37;color:#fff;text-decoration:none;font:600 15px system-ui}
+button{background:#d4fc72;color:#101316;min-width:85px}
+input[type=range]{accent-color:#d4fc72;flex:1;min-width:0}
+label{position:relative}
+label:focus-within{outline:2px solid white}
+input[type=file]{opacity:0;position:absolute;inset:0;width:100%;cursor:pointer}
+p{color:#acbbc8;font-size:14px;line-height:1.5}
+</style>
+<main>
+<header><h1>Genius Captions</h1><output id="time">0.00 s</output></header>
+<div id="screen"><div id="caption" dir="auto"></div></div>
+<section><button id="play">Play</button><input id="seek" type="range" min="0" step="0.001" value="0" aria-label="Time in seconds"></section>
+<footer><label>Open JSON<input type="file" accept=".json,application/json" id="file"></label><a id="save" download="captions.srt">Save SRT ↓</a></footer>
+<p id="info" role="status">Loading example…</p>
+</main>
+<script type="module">
+import {groupWords, captionAt, toSrt} from './captions.mjs'
+const el = id => document.getElementById(id)
+const seek = el('seek'), play = el('play'), caption = el('caption')
+let cues = [], frame, origin
+function paint(t) {
+  seek.value = t
+  el('time').textContent = t.toFixed(2) + ' s'
+  const state = captionAt(cues, t)
+  caption.replaceChildren()
+  if (!state) return
+  state.cue.words.forEach(({text}, i) => {
+    const span = document.createElement('span')
+    if (i === state.active) span.className = 'active'
+    span.textContent = text
+    if (i) caption.append(' ')
+    caption.append(span)
+  })
+}
+function stop() {
+  cancelAnimationFrame(frame)
+  frame = null
+  play.textContent = 'Play'
+}
+function tick() {
+  const t = Math.min((performance.now() - origin) / 1000, Number(seek.max))
+  paint(t)
+  if (t >= Number(seek.max)) stop()
+  else frame = requestAnimationFrame(tick)
+}
+play.onclick = () => {
+  if (frame != null) return stop()
+  if (!cues.length) return
+  origin = performance.now() - (seek.value === seek.max ? 0 : Number(seek.value) * 1000)
+  play.textContent = 'Pause'
+  tick()
+}
+seek.oninput = () => { stop(); paint(Number(seek.value)) }
+async function load(file) {
+  stop()
+  const save = el('save')
+  if (save.href) URL.revokeObjectURL(save.href)
+  save.removeAttribute('href')
+  cues = []
+  paint(0)
+  el('file').disabled = true
+  try {
+    const data = file ? JSON.parse(await file.text()) : await (await fetch('./example.json')).json()
+    const result = groupWords(Array.isArray(data) ? data : data?.words)
+    if (!result.length) throw new Error('Empty timeline')
+    cues = result
+    seek.max = cues.at(-1).end
+    save.href = URL.createObjectURL(new Blob([toSrt(cues)], {type:'text/plain;charset=utf-8'}))
+    el('info').textContent = (file ? file.name : 'Example') + ' · ' + cues.length + ' captions · Silent preview. Files stay in this browser.'
+    paint(0)
+  } catch (e) {
+    el('info').textContent = 'Could not load timeline. ' + e.message
+  } finally { el('file').disabled = false }
+}
+el('file').onchange = e => { if (e.target.files[0]) load(e.target.files[0]) }
+load()
+</script>
+</html>

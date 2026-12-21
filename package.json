@@ -1,0 +1,11 @@
+{
+  "name": "genius-captions",
+  "version": "0.1.0",
+  "description": "Group timed words into readable captions, highlight speech and export SRT.",
+  "private": true,
+  "license": "ISC",
+  "type": "module",
+  "exports": "./captions.mjs",
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test" }
+}

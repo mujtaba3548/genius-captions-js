@@ -1,0 +1,9 @@
+node_modules/
+.env
+.env.*
+*.srt
+*.mp3
+*.mp4
+*.wav
+.DS_Store
+private/
